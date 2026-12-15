@@ -22,7 +22,7 @@ const createDefaultDeps = () => ({
   updateUrlWithPortfolio: updateUrlWithPortfolioDefault,
 })
 
-export const usePortfolioManager = ({ maxConcurrentRequests = 5, deps = {} } = {}) => {
+export const usePortfolioManager = ({ maxConcurrentRequests = 3, deps = {} } = {}) => {
   const services = { ...createDefaultDeps(), ...deps }
 
   const portfolio = ref([])

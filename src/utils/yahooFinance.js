@@ -1,42 +1,84 @@
 const PROXY_URL = "https://script.google.com/macros/s/AKfycbx6iFGnB5EaSVedN5mk8F1L0iO9orwZZiOz_2m6wIRzHA1XsU555ib0Ex2LMCR1nLOvhw/exec";
 const PROXY_TOKEN = import.meta.env.VITE_URL_FETCH_TOKEN;
 
-export const fetchStockData = async (symbol) => {
-  const targetUrl = `https://finance.yahoo.co.jp/quote/${symbol}`;
+// Yahoo!ファイナンス日本版の銘柄ページは米国ETF（VYM等）が404になるため、
+// 日本株・米国株の両方に対応するchart APIを使う。
+const chartUrl = (symbol) =>
+  `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=1d&interval=1d`;
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// url-fetch-gas経由の取得は間欠的に失敗することがあるため、
+// 間隔を空けて最大3回まで再試行する。
+const fetchViaProxy = async (targetUrl, attempts = 3) => {
   const tokenParam = PROXY_TOKEN ? `&token=${encodeURIComponent(PROXY_TOKEN)}` : "";
   const fetchUrl = `${PROXY_URL}?u=${encodeURIComponent(targetUrl)}${tokenParam}`;
 
-  try {
-    const response = await fetch(fetchUrl);
-    const data = await response.json();
-    if (!data.content) throw new Error("No content found in response");
+  let lastError;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      const response = await fetch(fetchUrl);
+      const data = await response.json();
+      if (!data.content) throw new Error(data.error || "No content found in response");
+      return data.content;
+    } catch (error) {
+      lastError = error;
+      if (attempt < attempts) await sleep(500 * attempt);
+    }
+  }
+  throw lastError;
+};
 
-    return parseYahooHTML(data.content, symbol);
+// 米国株はUSD建てのため、円換算用にUSD/JPYレートを1回だけ取得して使い回す。
+let usdJpyPromise = null;
+const fetchUsdJpyRate = () => {
+  if (!usdJpyPromise) {
+    usdJpyPromise = fetchViaProxy(chartUrl("USDJPY=X"))
+      .then((content) => parseChart(content, "USDJPY=X").price)
+      .catch((error) => {
+        usdJpyPromise = null;
+        throw error;
+      });
+  }
+  return usdJpyPromise;
+};
+
+export const fetchStockData = async (symbol) => {
+  try {
+    const content = await fetchViaProxy(chartUrl(symbol));
+    const data = parseChart(content, symbol);
+
+    if (data.currency === "USD") {
+      const rate = await fetchUsdJpyRate();
+      data.price = data.price * rate;
+    }
+    delete data.currency;
+
+    return data;
   } catch (error) {
     console.error(`Error fetching data for ${symbol}:`, error);
     return { symbol, error: error.message };
   }
 };
 
-export const parseYahooHTML = (html, symbol) => {
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(html, "text/html");
+export const parseChart = (content, symbol) => {
+  const meta = JSON.parse(content)?.chart?.result?.[0]?.meta;
+  if (!meta || typeof meta.regularMarketPrice !== "number") {
+    throw new Error("No price found in response");
+  }
 
-  const name = doc.querySelector('[class*="_BasePriceBoard__name_"]')?.textContent || symbol;
-
-  // Current Price
-  const priceElement = doc.querySelector('[class*="_CommonPriceBoard__price_"] [class*="_StyledNumber__value_"]');
-  const price = priceElement ? parseFloat(priceElement.textContent.replace(/,/g, "")) : null;
-
-  // Change percentage
-  const changePercentElement = doc.querySelector('[class*="_PriceChangeLabel__secondary_"] [class*="_StyledNumber__value_"]');
-  const changePercent = changePercentElement ? parseFloat(changePercentElement.textContent) : 0;
+  const price = meta.regularMarketPrice;
+  const previousClose = meta.chartPreviousClose ?? meta.previousClose;
+  const changePercent = previousClose
+    ? ((price - previousClose) / previousClose) * 100
+    : 0;
 
   return {
     symbol,
-    name,
+    name: meta.longName || meta.shortName || symbol,
     price,
     changePercent,
+    currency: meta.currency,
     updatedAt: new Date().toISOString()
   };
 };
