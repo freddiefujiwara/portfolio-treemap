@@ -1,3 +1,5 @@
+import { JAPANESE_NAMES } from "./japaneseNames.js";
+
 const PROXY_URL = "https://script.google.com/macros/s/AKfycbx6iFGnB5EaSVedN5mk8F1L0iO9orwZZiOz_2m6wIRzHA1XsU555ib0Ex2LMCR1nLOvhw/exec";
 const PROXY_TOKEN = import.meta.env.VITE_URL_FETCH_TOKEN;
 
@@ -75,7 +77,7 @@ export const parseChart = (content, symbol) => {
 
   return {
     symbol,
-    name: meta.longName || meta.shortName || symbol,
+    name: JAPANESE_NAMES[symbol] || meta.longName || meta.shortName || symbol,
     price,
     changePercent,
     currency: meta.currency,
