@@ -23,7 +23,7 @@ describe('yahooFinance', () => {
     const data = await fetchStockData('4755.T');
 
     expect(data.symbol).toBe('4755.T');
-    expect(data.name).toBe('Rakuten Group, Inc.');
+    expect(data.name).toBe('楽天グループ(株)');
     expect(data.price).toBe(565.4);
     expect(data.changePercent).toBeCloseTo(-1.601, 2);
     expect(data.updatedAt).toBeTypeOf('string');
