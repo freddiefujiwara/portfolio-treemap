@@ -128,9 +128,9 @@
                   style="background: transparent; border: 1px solid var(--border); color: inherit; padding: 4px 8px; border-radius: 4px; width: 100%; max-width: 120px;"
                 />
               </td>
-              <td data-label="現在値">{{ stockData[item.symbol]?.price ? `¥${stockData[item.symbol].price.toLocaleString()}` : '---' }}</td>
+              <td data-label="現在値">{{ stockData[item.symbol]?.price ? `¥${stockData[item.symbol].price.toLocaleString(undefined, { maximumFractionDigits: 1 })}` : '---' }}</td>
               <td data-label="評価額">
-                <span :class="{ 'mosaic-blur': isMosaic }">{{ getValuation(item) ? `¥${getValuation(item).toLocaleString()}` : '---' }}</span>
+                <span :class="{ 'mosaic-blur': isMosaic }">{{ getValuation(item) ? `¥${formatNumber(getValuation(item))}` : '---' }}</span>
               </td>
               <td data-label="前日比" :class="getPriceChangeClass(stockData[item.symbol]?.changePercent)">
                 {{ stockData[item.symbol]?.changePercent ? `${stockData[item.symbol].changePercent.toFixed(2)}%` : '---' }}
