@@ -138,4 +138,24 @@ describe('yahooFinance', () => {
     expect(parsed.price).toBe(1000);
     expect(parsed.changePercent).toBe(0);
   });
+
+  it('should fall back to the spare proxy when the main proxy fails', async () => {
+    vi.stubEnv('VITE_FETCH_PROXY_TOKEN', 'fallback-token');
+    vi.resetModules();
+    try {
+      const { fetchStockData: fetchWithFallback } = await import('../src/utils/yahooFinance');
+      global.fetch = vi.fn()
+        .mockResolvedValue({ json: () => Promise.resolve({ content: null, error: 'Exception: Service invoked too many times for one day: urlfetch.' }) })
+        .mockResolvedValueOnce({ json: () => Promise.resolve({ content: null, error: 'quota' }) })
+        .mockResolvedValueOnce({ json: () => Promise.resolve({ content: null, error: 'quota' }) })
+        .mockResolvedValueOnce({ json: () => Promise.resolve({ content: null, error: 'quota' }) })
+        .mockResolvedValueOnce({ json: () => Promise.resolve({ ok: true, status: 200, content: chartContent({ shortName: 'Rakuten Group, Inc.', regularMarketPrice: 565.4, chartPreviousClose: 574.6, currency: 'JPY' }) }) });
+      const data = await fetchWithFallback('4755.T');
+      expect(data.price).toBe(565.4);
+      expect(global.fetch.mock.calls[3][0]).toContain('token=fallback-token');
+      expect(global.fetch.mock.calls[3][0]).toContain('&url=');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 });
