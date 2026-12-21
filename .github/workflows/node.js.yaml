@@ -25,6 +25,7 @@ jobs:
       run: npm run build
       env:
         VITE_URL_FETCH_TOKEN: ${{ secrets.URL_FETCH_TOKEN }}
+        VITE_FETCH_PROXY_TOKEN: ${{ secrets.FETCH_PROXY_TOKEN }}
     - name: Generate OGP Image from GAS JSON
       run: |
         # URL-encoded title: ポートフォリオ構成図
