@@ -10,6 +10,20 @@ const chartUrl = (symbol) =>
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// 予備アカウント側のプロキシ。メイン側の UrlFetch 日次上限事故
+// (2026-12-22) の逃がし先。応答形式が違う: { ok, status, content }。
+const FALLBACK_PROXY_URL = "https://script.google.com/macros/s/AKfycbzx_Bua75TNp2nbHO10TPHh71tK6hc_soA01j37XWqnGgGpnapEljLXE9S7lkYAloJw/exec";
+const FALLBACK_PROXY_TOKEN = import.meta.env?.VITE_FETCH_PROXY_TOKEN || "";
+
+const fetchViaFallbackProxy = async (targetUrl) => {
+  if (!FALLBACK_PROXY_TOKEN) throw new Error("fallback proxy token not configured");
+  const fetchUrl = `${FALLBACK_PROXY_URL}?token=${encodeURIComponent(FALLBACK_PROXY_TOKEN)}&url=${encodeURIComponent(targetUrl)}`;
+  const response = await fetch(fetchUrl);
+  const data = await response.json();
+  if (!data.ok || !data.content) throw new Error(data.error || "No content found in fallback response");
+  return data.content;
+};
+
 // url-fetch-gas経由の取得は間欠的に失敗することがあるため、
 // 間隔を空けて最大3回まで再試行する。
 const fetchViaProxy = async (targetUrl, attempts = 3) => {
@@ -28,7 +42,12 @@ const fetchViaProxy = async (targetUrl, attempts = 3) => {
       if (attempt < attempts) await sleep(500 * attempt);
     }
   }
-  throw lastError;
+  // メイン側が全滅したら予備プロキシへ落とす。
+  try {
+    return await fetchViaFallbackProxy(targetUrl);
+  } catch {
+    throw lastError;
+  }
 };
 
 // 米国株はUSD建てのため、円換算用にUSD/JPYレートを1回だけ取得して使い回す。
